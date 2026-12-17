@@ -114,6 +114,25 @@ Notes:
 - If you used the AppImage before, delete
   `~/.local/share/applications/limux.desktop`. It still starts the AppImage.
 
+## SSH
+
+Terminals use `TERM=xterm-ghostty`. Many remote hosts do not have that
+terminfo entry, and tools like `nano` fail there.
+
+When you type `ssh` in a limux shell, it sends `TERM=xterm-256color`. limux
+turns on Ghostty's `ssh-env` shell feature by default. This works through
+Ghostty's shell integration, so `ssh` started from scripts is not covered.
+Remote workspaces also start ssh with `TERM=xterm-256color`.
+
+To turn it off, add this to `~/.config/ghostty/config`:
+
+```
+shell-integration-features = no-ssh-env
+```
+
+If you already set `shell-integration-features`, your line replaces the limux
+default. Add `ssh-env` to your own list.
+
 ## Run tests
 
 ```bash

@@ -4,7 +4,7 @@
 //! environment with PATH, LIMUX_SOCKET_PATH, and other variables so that
 //! `limux` commands work from the remote host.
 
-use super::config::RemoteConfiguration;
+use super::config::{RemoteConfiguration, SSH_INTERACTIVE_PREFIX};
 
 /// Generate the full SSH command for launching a remote terminal with env vars configured.
 ///
@@ -14,7 +14,7 @@ use super::config::RemoteConfiguration;
 pub fn generate_startup_command(config: &RemoteConfiguration, relay_port: u16) -> String {
     let bootstrap = generate_bootstrap_script(relay_port);
 
-    let mut parts = vec!["ssh".to_string()];
+    let mut parts = vec![SSH_INTERACTIVE_PREFIX.to_string()];
     parts.extend(config.ssh_interactive_args());
     // Request a TTY since we're running an inline command that execs a shell.
     parts.push("-t".into());

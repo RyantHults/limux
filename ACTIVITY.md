@@ -369,3 +369,19 @@ Ghostty fork separately and CI checks that it matches the submodule.
 and `sudo -n true` reported "a password is required". HTTPS pages load, the
 system Mesa driver is in use, and `tests_v2/test_linux_mvp.py` passes. Six new
 unit tests cover the environment handling. The closure is 1.3 GiB.
+
+## 2026-12-17 — SSH terminal type
+
+**Problem:** Terminals use `TERM=xterm-ghostty`. Servers without that terminfo
+entry fail with "Error opening terminal: xterm-ghostty" in programs like nano.
+
+**Change:** `app.rs` loads a built-in `shell-integration-features = ssh-env`
+before the user's Ghostty config, at startup and on reload, so `ssh` typed in a
+limux shell sends `xterm-256color`. Remote workspaces start ssh through
+`env TERM=xterm-256color`.
+
+**Limits:** `ssh` started from scripts is not covered. A user's own
+`shell-integration-features` line replaces the default.
+
+**Verification:** A stand-in `ssh` received `xterm-256color` from zsh, bash and
+a remote workspace, and `xterm-ghostty` after opting out with `no-ssh-env`.

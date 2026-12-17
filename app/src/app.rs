@@ -8,6 +8,48 @@ use gtk4::glib;
 use crate::clipboard;
 use crate::ghostty_sys::*;
 
+/// limux's built-in config defaults, loaded before the user's files so the
+/// user's settings win. Remote hosts usually lack the xterm-ghostty terminfo
+/// entry, so full-screen programs fail there; ssh-env makes Ghostty's ssh
+/// wrapper send xterm-256color instead.
+const LIMUX_DEFAULTS: &str = "shell-integration-features = ssh-env\n";
+
+/// Write `text` to an in-memory file. Returns the file (keep it open while
+/// the path is in use) and its `/proc/self/fd/<n>` path, which reopens from
+/// offset 0 and leaves nothing on disk.
+fn memfd_with_text(text: &str) -> std::io::Result<(std::fs::File, String)> {
+    use std::io::Write;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    let fd = unsafe { libc::memfd_create(c"limux-defaults".as_ptr(), libc::MFD_CLOEXEC) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    file.write_all(text.as_bytes())?;
+    let path = format!("/proc/self/fd/{}", file.as_raw_fd());
+    Ok((file, path))
+}
+
+/// Create a finalized config: limux defaults, then the user's default files.
+fn new_config() -> Option<ghostty_config_t> {
+    let config = unsafe { ghostty_config_new() };
+    if config.is_null() {
+        return None;
+    }
+    match memfd_with_text(LIMUX_DEFAULTS) {
+        Ok((_file, path)) => match std::ffi::CString::new(path) {
+            Ok(path) => unsafe { ghostty_config_load_file(config, path.as_ptr()) },
+            Err(e) => eprintln!("limux defaults: bad path: {e}"),
+        },
+        Err(e) => eprintln!("limux defaults: memfd failed: {e}"),
+    }
+    unsafe {
+        ghostty_config_load_default_files(config);
+        ghostty_config_finalize(config);
+    }
+    Some(config)
+}
+
 /// Global app state, accessible from C callbacks.
 /// Initialized once in `GhosttyApp::new()`.
 static APP: OnceLock<AppInner> = OnceLock::new();
@@ -40,14 +82,7 @@ impl GhosttyApp {
         }
 
         // Load config
-        let config = unsafe { ghostty_config_new() };
-        if config.is_null() {
-            return Err("ghostty_config_new returned null");
-        }
-        unsafe {
-            ghostty_config_load_default_files(config);
-            ghostty_config_finalize(config);
-        }
+        let config = new_config().ok_or("ghostty_config_new returned null")?;
 
         // Build runtime callbacks
         let runtime = ghostty_runtime_config_s {
@@ -91,13 +126,10 @@ impl GhosttyApp {
     /// Reload config from disk and apply to the running app.
     /// Call this after writing changes to the Ghostty config file.
     pub fn reload_config() {
+        let Some(new_config) = new_config() else {
+            return;
+        };
         unsafe {
-            let new_config = ghostty_config_new();
-            if new_config.is_null() {
-                return;
-            }
-            ghostty_config_load_default_files(new_config);
-            ghostty_config_finalize(new_config);
             ghostty_app_update_config(Self::handle(), new_config);
             ghostty_config_free(new_config);
         }
@@ -235,4 +267,18 @@ unsafe extern "C" fn close_surface_cb(userdata: *mut c_void, _needs_confirm: boo
     glib::idle_add_local_once(move || {
         crate::window::close_surface(surface_id);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memfd_path_reads_back_text() {
+        let (_file, path) = memfd_with_text(LIMUX_DEFAULTS).unwrap();
+        assert!(path.starts_with("/proc/self/fd/"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), LIMUX_DEFAULTS);
+        // Reopening starts from offset 0 each time.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), LIMUX_DEFAULTS);
+    }
 }

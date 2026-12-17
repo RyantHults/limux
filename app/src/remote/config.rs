@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Start of every interactive ssh command. Remote hosts usually lack the
+/// xterm-ghostty terminfo entry, so ssh sends a TERM they know. `env` is used
+/// so the string still works if it is run through `exec`.
+pub const SSH_INTERACTIVE_PREFIX: &str = "env TERM=xterm-256color ssh";
+
 /// Per-workspace remote SSH configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteConfiguration {
@@ -89,7 +94,7 @@ impl RemoteConfiguration {
             return cmd.clone();
         }
         let args = self.ssh_interactive_args();
-        let mut parts = vec!["ssh".to_string()];
+        let mut parts = vec![SSH_INTERACTIVE_PREFIX.to_string()];
         parts.extend(args);
         parts.push(self.destination.clone());
         parts.join(" ")
@@ -303,5 +308,40 @@ impl RemoteConfiguration {
             parts.push(format!("opt={}", opt));
         }
         parts.join("|")
+    }
+}
+
+#[cfg(test)]
+mod ssh_term_tests {
+    use super::*;
+
+    fn config(startup: Option<&str>) -> RemoteConfiguration {
+        RemoteConfiguration {
+            destination: "user@host".into(),
+            port: None,
+            identity_file: None,
+            ssh_options: vec![],
+            terminal_startup_command: startup.map(String::from),
+            relay_port: None,
+            relay_id: None,
+            relay_token: None,
+            local_socket_path: None,
+        }
+    }
+
+    #[test]
+    fn ssh_command_sets_term() {
+        assert!(config(None).ssh_command().starts_with("env TERM=xterm-256color ssh "));
+    }
+
+    #[test]
+    fn custom_startup_command_is_unchanged() {
+        assert_eq!(config(Some("mosh host")).ssh_command(), "mosh host");
+    }
+
+    #[test]
+    fn bootstrap_command_sets_term() {
+        let cmd = super::super::shell::generate_startup_command(&config(None), 1234);
+        assert!(cmd.starts_with("env TERM=xterm-256color ssh "));
     }
 }
