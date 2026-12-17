@@ -104,6 +104,32 @@ jobs:
           sudo apt-get install -y python3-pytest
           xvfb-run -a scripts/run-tests-linux.sh
 
+  nix:
+    name: Nix package
+    runs-on: ubuntu-24.04
+    steps:
+      # No submodules: the Nix build fetches the Ghostty fork by commit.
+      - uses: actions/checkout@v4
+
+      - name: Check nix/ghostty-source.nix matches the ghostty submodule
+        run: |
+          nix_rev=$(sed -n 's/^[[:space:]]*rev = "\([0-9a-f]\{40\}\)";.*/\1/p' nix/ghostty-source.nix | head -n1)
+          sub_rev=$(git ls-tree HEAD ghostty | awk '{print $3}')
+          if [ -z "$nix_rev" ] || [ -z "$sub_rev" ]; then
+            echo "::error::Could not read a commit: nix/ghostty-source.nix='${nix_rev}', ghostty submodule='${sub_rev}'"
+            exit 1
+          fi
+          if [ "$nix_rev" != "$sub_rev" ]; then
+            echo "::error file=nix/ghostty-source.nix::rev ${nix_rev} does not match the ghostty submodule commit ${sub_rev}. Update rev and sha256 in nix/ghostty-source.nix (see CLAUDE.md)."
+            exit 1
+          fi
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+
+      - name: nix build
+        run: nix build --print-build-logs
+
   daemon:
     name: Build Go daemon
     runs-on: ubuntu-24.04

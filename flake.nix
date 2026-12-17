@@ -64,6 +64,8 @@
       ];
     in
     {
+      packages.${system}.default = import ./default.nix { inherit pkgs; };
+
       devShells.${system}.default = pkgs.mkShell {
         packages = buildTools ++ [
           pkgs.uv

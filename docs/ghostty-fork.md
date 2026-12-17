@@ -9,7 +9,11 @@ the `limux` branch. The submodule in this repo tracks that branch.
 1. Make changes in `ghostty/` on the `limux` branch.
 2. Commit and push to `origin limux` (the fork).
 3. Update this file with the new change summary.
-4. In the parent repo: `git add ghostty` and commit the updated submodule SHA.
+4. Update `rev` and `sha256` in `nix/ghostty-source.nix` to the new commit.
+   Get the hash with
+   `nix-prefetch-url --unpack --type sha256 https://github.com/RyantHults/ghostty/archive/<commit>.tar.gz`.
+   CI fails if `rev` differs from the submodule commit.
+5. In the parent repo: `git add ghostty nix/ghostty-source.nix` and commit.
 
 ## Syncing with upstream
 
@@ -19,7 +23,8 @@ git fetch upstream
 git rebase upstream/main   # resolve conflicts, test, then:
 git push --force-with-lease origin limux
 cd ..
-git add ghostty && git commit -m "Update ghostty submodule"
+# Update rev and sha256 in nix/ghostty-source.nix, then:
+git add ghostty nix/ghostty-source.nix && git commit -m "Update ghostty submodule"
 ```
 
 ## Current patches

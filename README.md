@@ -69,6 +69,51 @@ Output: `dist/limux-<version>-x86_64.AppImage` (e.g. `limux-0.2.3-x86_64.AppImag
 The AppImage self-installs its icon and menu entry on first run and prompts to
 remove outdated versions when upgrading.
 
+## Install on NixOS
+
+The AppImage runs on NixOS, but `sudo` fails inside it. `appimage-run` starts
+the app in a bubblewrap sandbox, and the sandbox blocks privilege escalation.
+Use the Nix package instead.
+
+Add this to `configuration.nix`. `<tag>` must be a release tag that contains
+`default.nix`, so later than v0.2.9.
+
+```nix
+{ pkgs, ... }:
+let
+  limux = import (builtins.fetchTarball {
+    url = "https://github.com/RyantHults/limux/archive/<tag>.tar.gz";
+    sha256 = "<hash>";
+  }) { inherit pkgs; };
+in {
+  environment.systemPackages = [ limux ];
+}
+```
+
+Get the hash with:
+
+```bash
+nix-prefetch-url --unpack https://github.com/RyantHults/limux/archive/<tag>.tar.gz
+```
+
+To build from a local checkout, replace the `import (...)` expression with
+`import /path/to/limux { inherit pkgs; }`.
+
+With flakes, try it with `nix run github:RyantHults/limux`. In a system flake,
+make limux use your nixpkgs so its glibc is not older than the one your
+graphics drivers need:
+
+```nix
+inputs.limux.inputs.nixpkgs.follows = "nixpkgs";
+```
+
+Notes:
+
+- The first build compiles Ghostty and limux on your machine. This takes a while.
+- Only `x86_64-linux` is supported.
+- If you used the AppImage before, delete
+  `~/.local/share/applications/limux.desktop`. It still starts the AppImage.
+
 ## Run tests
 
 ```bash
@@ -97,6 +142,7 @@ report the same `CARGO_PKG_VERSION` so they stay in sync with the tag.
 app/               # Rust + GTK4 GUI binary
 cli/               # Rust CLI binary (limux-cli)
 ghostty/           # submodule — thin fork for Linux embedded-apprt support
+nix/               # Nix package (default.nix at the root is the entry point)
 daemon/remote/     # Go limuxd-remote daemon (runs on remote hosts for SSH sessions)
 web/               # Next.js portal (marketing site)
 tests_v2/          # Python socket integration tests (MVP set adapted for Linux)

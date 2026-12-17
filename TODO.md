@@ -60,6 +60,13 @@ Fix (committed):
 
 
 ## cannot use sudo
+
+**Status**: Resolved for the Nix package (2026-12-17). The AppImage still has this problem on NixOS.
+
+`appimage-run` starts the AppImage in a bubblewrap sandbox that sets `NoNewPrivs`, so limux cannot fix it from inside. Use the Nix package instead; see "Install on NixOS" in `README.md`.
+
+Original report:
+
 the following error message is encountered on nixos when trying to run the sudo command in a terminal pane:
 ```sudo: The "no new privileges" flag is set, which prevents sudo from running as root.
 sudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.

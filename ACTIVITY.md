@@ -335,3 +335,37 @@ repo resources; AppImages package both trees and set `GHOSTTY_RESOURCES_DIR`.
 Then confirm both `ghostty/zig-out/share/ghostty` and
 `ghostty/zig-out/share/terminfo` exist. `cargo fmt`, `bash -n`, and
 `git diff --check` passed; `cargo build` was not run.
+
+## 2026-08-28 — Static security audit
+
+Added `findings.md` covering the GUI/IPC, terminal, browser, remote, daemon,
+web API, CI, release, and packaging paths. The static review recorded no
+Critical findings and four accepted High findings, plus Medium defense-in-depth
+items; no dynamic exploit or dependency-CVE testing was performed.
+
+## 2026-12-17 — Nix package
+
+**Problem:** `sudo` fails in limux terminals on NixOS. `appimage-run` starts the
+AppImage in a bubblewrap sandbox that sets `NoNewPrivs`, and every shell
+inherits it. This cannot be changed from inside the AppImage.
+
+**Change:** Added a native package in `default.nix` and `nix/`, usable from a
+non-flake `configuration.nix`, plus `packages.x86_64-linux.default` in the
+flake. GitHub tarballs have no submodules, so `nix/ghostty-source.nix` pins the
+Ghostty fork separately and CI checks that it matches the submodule.
+
+**Decisions:**
+- The wrapper saves the variables it changes as `LIMUX_HOST_<NAME>`, and
+  `surface.rs` restores them in terminal shells.
+- `GDK_PIXBUF_MODULE_FILE` and `GST_PLUGIN_SYSTEM_PATH_1_0` keep the wrapper's
+  value if they were unset, because an empty value breaks them and Ghostty's
+  API cannot unset variables.
+- `flake.lock` was updated. The old nixpkgs had glibc 2.42, but current Mesa
+  drivers need 2.43.
+- GStreamer plugins are included. Without them browser panels had no audio or
+  video support.
+
+**Verification:** The packaged app ran outside the sandbox with `NoNewPrivs: 0`,
+and `sudo -n true` reported "a password is required". HTTPS pages load, the
+system Mesa driver is in use, and `tests_v2/test_linux_mvp.py` passes. Six new
+unit tests cover the environment handling. The closure is 1.3 GiB.

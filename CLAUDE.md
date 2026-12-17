@@ -42,9 +42,20 @@ git fetch upstream
 git rebase upstream/main         # resolve any conflicts, rebuild, test
 git push --force-with-lease origin limux
 cd ..
-git add ghostty
+# Update rev and sha256 in nix/ghostty-source.nix (see below), then:
+git add ghostty nix/ghostty-source.nix
 git commit -m "Update ghostty submodule"
 ```
+
+`nix/ghostty-source.nix` pins the same fork commit for the Nix package. Set
+`rev` to the new submodule commit and update `sha256`:
+
+```bash
+nix-prefetch-url --unpack --type sha256 \
+  https://github.com/RyantHults/ghostty/archive/<commit>.tar.gz
+```
+
+CI fails if `rev` differs from the submodule commit.
 
 Always push the submodule commit to `origin limux` *before* committing the
 parent-repo pointer — otherwise the parent references a commit that only
@@ -120,6 +131,8 @@ cli/                    # Rust CLI (limux-cli binary, ~600 LoC)
   src/
     commands/           # workspace, browser, terminal, metadata
 ghostty/                # submodule (thin Linux fork)
+nix/                    # Nix package (ghostty-source.nix pins the fork)
+default.nix             # Nix entry point, calls nix/package.nix
 daemon/remote/          # Go limuxd-remote source
 web/                    # Next.js marketing/docs site
 tests_v2/               # Python socket integration tests
